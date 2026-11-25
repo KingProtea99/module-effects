@@ -60,6 +60,17 @@ struct PeriodicHits {
     u32 count = 0;
 };
 
+// Table rows hold tag names (text); resolve them to ids once at match start, after tags::Registry::build:
+//   EffectDef d = rowToDef(row); effects::setGrantTag(d, registry, row.grantTag.c_str());
+// Returns false (and sets no tag) if the name isn't in the registry; an empty name means "no tag" and is fine.
+inline bool setGrantTag(EffectDef& d, const tags::Registry& reg, const char* name) {
+    d.grantTag = 0;
+    if (!name || !*name) return true;
+    const u16 id = reg.find(name);
+    d.grantTag = id;
+    return id != tags::kNone;
+}
+
 inline const EffectDef* defOf(const EffectDef* defs, u32 nDefs, u16 id) { return id >= 1 && id <= nDefs ? &defs[id - 1] : nullptr; }
 
 // Applies definition `id` at `tick`. Same definition and same source = "the same effect" for stacking. Returns false if the id is

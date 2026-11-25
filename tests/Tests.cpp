@@ -114,6 +114,12 @@ int main() {
     step(list, defs.data(), n, reg, 500, s, out);
     CHECK(stats::value(s, 1) == 1250); // 10 * 0.5^3
 
+    // Tag names from table rows resolve to ids
+    EffectDef nd;
+    CHECK(setGrantTag(nd, reg, "State.Stunned") && nd.grantTag == stunned);
+    CHECK(setGrantTag(nd, reg, "") && nd.grantTag == 0);
+    CHECK(!setGrantTag(nd, reg, "State.Nope") && nd.grantTag == 0);
+
     // removeFromSource and a full list
     clear(list);
     apply(list, defs.data(), n, 2, 5, 0);
