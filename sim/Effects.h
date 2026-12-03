@@ -200,4 +200,38 @@ inline void step(EffectList& list, const EffectDef* defs, u32 nDefs, const tags:
     if (list.dirty) rebuild(list, defs, nDefs, reg, s);
 }
 
+// ---------------------------------------------------------------- Registered system (sim/EffectsSystem.cpp)
+// One component per object: its stats (max health, speed, damage taken) and the effects on it. Designers describe up to
+// kEffects effects in game.compose; the action "apply" takes the effect's number (1 = effect[0]).
+
+constexpr u32 kEffects = 4;
+enum StatIndex : u32 { kMaxHealthStat, kSpeedStat, kDamageTakenStat };
+
+MEALKIT_ENUM(Changes, u8, Nothing, MaxHealth, Speed, DamageTaken)
+
+MEALKIT_STRUCT(EffectSetup) {
+    MEALKIT_FIELD(mealkit::Ticks, duration, mealkit::Ticks::seconds(3.0f), "Lasts (s, 0: until removed)");
+    MEALKIT_FIELD(Stacking, stacking, Stacking::Refresh, "Applied again: restart, add a stack, ignore");
+    MEALKIT_FIELD(u8, maxStacks, 1, "Max stacks");
+    MEALKIT_FIELD(Changes, changes, Changes::Nothing, "Stat it changes");
+    MEALKIT_FIELD(mealkit::f32, percent, 0.0f, "Change per stack (%, -40: 40% less)");
+    MEALKIT_FIELD(mealkit::Ticks, period, {}, "Reports a tick every (s, 0: never)");
+    MEALKIT_FIELD(mealkit::f32, points, 0.0f, "Points per tick and stack (flow rows use them as the amount)");
+};
+
+MEALKIT_STRUCT(Tuning) {
+    MEALKIT_FIELD(mealkit::f32, maxHealth, 100.0f, "Max health|range=1..100000");
+    MEALKIT_FIELD(mealkit::f32, speed, 1.0f, "Speed (1: normal)");
+    MEALKIT_FIELD(mealkit::f32, damageTaken, 1.0f, "Damage taken (1: as dealt)");
+    MEALKIT_ARRAY(EffectSetup, kEffects, effect, "Effects");
+};
+
+MEALKIT_STRUCT(Unit) {
+    MEALKIT_FIELD(stats::Stats, stat, {}, "Stats");
+    MEALKIT_FIELD(EffectList, list, {}, "Effects on it");
+};
+
+// For game code: what the movement multiplies its speed by (view and sim read the same number)
+inline float speedOf(const Unit& u) { return static_cast<float>(stats::value(u.stat, kSpeedStat)) / static_cast<float>(stats::kOne); }
+
 } // namespace effects

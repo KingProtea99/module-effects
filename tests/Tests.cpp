@@ -1,9 +1,16 @@
 // Effects module tests: stacking rules, expiry, periodic ticks, granted tags, and the same result from the same inputs.
 #include "effects/sim/Effects.h"
+#ifdef COMBAT_KIT_DIR // module-health beside this one (tests/CMakeLists.txt)
+#include "health/sim/Health.h"
+#endif
 
+#include "mealkit/core/Composition.h"
 #include "mealkit/core/Hash.h"
 
 #include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
 #include <vector>
 
 static int g_failed = 0;
@@ -30,6 +37,106 @@ static EffectDef def(u32 duration, Stacking st, u8 maxStacks, u8 stat, stats::Mo
     d.periodAmount = pAmount;
     return d;
 }
+
+// ---------------------------------------------------------------- Registered systems, as the combat kit wires them
+
+#ifdef COMBAT_KIT_DIR
+namespace sys = mealkit::systems;
+
+MEALKIT_STRUCT(KitState) { MEALKIT_FIELD(sys::ComponentStore, parts, {}, "parts"); };
+
+struct Rows { // what Runner::setFlow needs of a sim::Table<FlowRow>
+    std::vector<std::string> ids;
+    std::vector<sys::FlowRow> rows;
+    u32 size() const { return static_cast<u32>(rows.size()); }
+    const sys::FlowRow& operator[](u32 i) const { return rows[i]; }
+};
+
+static std::string readKit(const char* file) {
+    std::ifstream in(std::string(COMBAT_KIT_DIR) + "/" + file);
+    std::stringstream out;
+    out << in.rdbuf();
+    return out.str();
+}
+
+struct Id {
+    u32 slot, generation;
+};
+
+static void testCombatKit() {
+    std::string compose = readKit("game.compose");
+    compose.replace(compose.find("\nkind @"), 7, "\nkind Fighter"); // not the one in the comment
+    sys::Composition composition;
+    std::vector<std::string> errors;
+    CHECK(sys::parseComposition(compose, "kit", composition, errors));
+
+    Rows table;
+    std::istringstream lines(readKit("flow.table"));
+    for (std::string line; std::getline(lines, line);) {
+        const size_t space = line.find(' ');
+        if (line.empty() || line[0] == '#' || line[0] == '@' || space == std::string::npos) continue;
+        const std::string key = line.substr(0, space), value = line.substr(space + 1);
+        if (key == "row") {
+            table.ids.push_back(value);
+            table.rows.emplace_back();
+        } else {
+            CHECK(mealkit::reflect::setFromText(mealkit::reflect::typeOf<sys::FlowRow>(), &table.rows.back(), key, value));
+        }
+    }
+    CHECK(table.size() == 3);
+
+    KitState state;
+    sys::Runner runner;
+    CHECK(runner.setup(composition, {"Fighter"}, state.parts, errors));
+    CHECK(runner.setFlow(table, errors));
+    for (const std::string& e : errors) std::printf("%s\n", e.c_str());
+    runner.place(state.parts, "Fighter", 0, 0);
+    const Id one{0, 1};
+    u32 tick = 0;
+    const auto run = [&](u32 ticks) {
+        for (u32 i = 0; i < ticks; ++i) {
+            runner.step(state.parts, ++tick);
+            runner.clearEvents(); // after the step: what act reports below belongs to the next tick
+        }
+    };
+    const auto act = [&](const char* system, const char* action, float amount) {
+        runner.act(state.parts, "Fighter", one, system, action, amount, tick);
+    };
+    const auto body = [&] { return state.parts.find<health::Health>("Fighter", 0, "health"); };
+    const auto unit = [&] { return state.parts.find<effects::Unit>("Fighter", 0, "effects"); };
+    const u32 second = mealkit::Ticks::seconds(1.0f).value;
+    run(1);
+    CHECK(body() && unit() && body()->current == 100000 && body()->max == 100000);
+
+    act("effects", "apply", 4); // tough: max health +25%, the share is kept
+    run(1);
+    CHECK(body()->max == 125000 && body()->current == 125000);
+    run(10 * second);
+    CHECK(body()->max == 100000 && body()->current == 100000);
+
+    act("effects", "apply", 2); // vulnerable: +50% damage taken
+    run(1);
+    act("health", "damage", 10);
+    CHECK(body()->current == 85000);
+    act("effects", "remove", 2);
+    run(1);
+    act("health", "damage", 10);
+    CHECK(body()->current == 75000);
+
+    act("effects", "apply", 1); // slow
+    CHECK(effects::speedOf(*unit()) > 0.59f && effects::speedOf(*unit()) < 0.61f);
+
+    act("effects", "apply", 3); // poison: 5 points a second through a flow row
+    run(2 * second);
+    CHECK(body()->current == 65000);
+
+    act("health", "damage", 1000); // death clears the effects and starts the respawn wait
+    run(1);
+    CHECK(body()->dead && effects::stacksOf(unit()->list, 3) == 0 && effects::speedOf(*unit()) == 1.0f);
+    run(4 * second);
+    CHECK(!body()->dead && body()->current == 100000);
+}
+#endif
 
 int main() {
     const char* names[] = {"State.Stunned", "State.Burning"};
@@ -151,6 +258,11 @@ int main() {
     mealkit::reflect::hashStruct(mealkit::reflect::typeOf<EffectList>(), &b, hc);
     CHECK(ha.value != hc.value);
 
+#ifdef COMBAT_KIT_DIR
+    testCombatKit();
+#else
+    std::printf("combat kit test skipped: no module-health beside this module\n");
+#endif
     std::printf(g_failed ? "effects tests: %d failed\n" : "effects tests: all passed\n", g_failed);
     return g_failed ? 1 : 0;
 }
