@@ -1,12 +1,14 @@
 # MealKit source module (docs/MODULES.md in the engine). Read by the engine build and tools\module.ps1.
 @format module 1
 name effects
-version 0.3.0
+version 0.3.1
 engine 0.9
 title Effects
 summary Timed or permanent stat changes, such as poison, haste and stun
 category combat
 features Stacking rules | Damage or healing over time | Grants gameplay tags
+summary.ko 독, 가속, 기절처럼 일정 시간 또는 계속 가는 능력치 변화
+features.ko 중첩 규칙 | 시간에 따른 피해와 회복 | 게임플레이 태그 부여
 tags gameplay combat
 icon combat
 requires tags stats

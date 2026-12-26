@@ -1,8 +1,8 @@
 # Effects
 
-Timed or permanent changes to stats: stacking rules, periodic ticks (poison, regeneration) and tags granted while active. Definitions are table rows; active effects are a flat array in slot order, no components attached at run time. Part of the combat set (`tags`, `stats`, `effects`, `health`).
+Changes that last a while, or for good: poison, regeneration, haste, stun. Each effect has a rule for what happens when it lands again. Part of the combat set (`tags`, `stats`, `effects`, `health`).
 
-- Version 0.3.0, engine 0.9, requires `tags`, `stats`
+- Version 0.3.1, engine 0.9, requires `tags`, `stats`
 - Definition row: `effects::EffectDef` (ids are row index + 1, 0 = none)
 - State: `effects::EffectList` (32 `ActiveEffect`, granted `TagCounts`)
 - Simulation: `sim/Effects.h`
@@ -30,6 +30,7 @@ System `effects` (engine docs/MODULES.md "Composition"; the engine's `combat` ki
 
 ## Rules
 
+- Definitions are table rows; active effects are a flat array in slot order, no components attached at run time.
 - Same definition **and** same source is "the same effect". `Refresh` keeps one stack and restarts the timer, `Stack` adds a stack up to `maxStacks` (and restarts the timer), `Ignore` keeps the old one.
 - `Add` and `PercentAdd` amounts are multiplied by the stack count, `Multiply` is applied once per stack.
 - `step()` runs in one order: expire (slot order) → periodic ticks (slot order) → rebuild stats and tags if anything changed. A late call catches up on missed periodic ticks.
@@ -71,5 +72,6 @@ bool stunned = tags::has(pawn.effects.granted, stunnedId);
 
 ## Version history
 
+- 0.3.1: short summary, features, Korean text, cover and demo clip for the registry site
 - 0.3.0: demo in the editor (`editor/`)
 - 0.2.0: registered system `effects`, `effects::Tuning` and `effects::Unit` (needs an engine with value wires in `mealkit/core/SystemRegistry.h`)
