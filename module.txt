@@ -4,7 +4,9 @@ name effects
 version 0.3.0
 engine 0.9
 title Effects
-summary Timed or permanent stat modifiers with stacking rules, periodic ticks and granted tags
+summary Timed or permanent stat changes, such as poison, haste and stun
+category combat
+features Stacking rules | Damage or healing over time | Grants gameplay tags
 tags gameplay combat
 icon combat
 requires tags stats
